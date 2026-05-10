@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Neon Memory ONLINE</title>
+
+<style>
+body{
+margin:0;
+background:#000;
+color:#0ff;
+font-family:monospace;
+display:flex;
+align-items:center;
+justify-content:center;
+height:100vh;
+flex-direction:column;
+}
+
+#menu, #game{
+display:none;
+flex-direction:column;
+align-items:center;
+}
+
+button{
+padding:10px 20px;
+margin:5px;
+background:#111;
+color:#0ff;
+border:1px solid #0ff;
+cursor:pointer;
+}
+
+button:hover{background:#0ff;color:#000;}
+
+#grid{
+display:grid;
+grid-template-columns:repeat(3,80px);
+gap:10px;
+margin-top:20px;
+}
+
+.cell{
+width:80px;
+height:80px;
+background:#111;
+border:1px solid #0ff;
+}
+
+.cell.active{background:#0ff;}
+.cell.wrong{background:red;}
+.cell.correct{background:lime;}
+
+#hud{
+margin-top:10px;
+}
+
+input{
+padding:10px;
+background:#000;
+border:1px solid #0ff;
+color:#0ff;
+text-align:center;
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+<h2>Enter Nickname</h2>
+<input id="nick" placeholder="Your name">
+<button onclick="toMenu()">Continue</button>
+</div>
+
+<!-- MENU -->
+<div id="menu">
+<h2 id="hello"></h2>
+
+<p>Choose mode:</p>
+<button onclick="startGame('easy')">Easy</button>
+<button onclick="startGame('normal')">Normal</button>
+<button onclick="startGame('hard')">Hard</button>
+
+<h3>🏆 Leaderboard</h3>
+<div id="board"></div>
+</div>
+
+<!-- GAME -->
+<div id="game">
+<div id="hud"></div>
+<div id="grid"></div>
+</div>
+
+<script>
+let playerName="";
+let mode="normal";
+
+let grid=document.getElementById("grid");
+let hud=document.getElementById("hud");
+let board=document.getElementById("board");
+
+let size=9;
+let cells=[];
+let pattern=[];
+let player=[];
+let level=1;
+let score=0;
+let canClick=false;
+
+/* LOAD LEADERBOARD */
+function loadBoard(){
+let data=JSON.parse(localStorage.getItem("lb")||"[]");
+board.innerHTML=data
+.sort((a,b)=>b.score-a.score)
+.slice(0,5)
+.map(x=>`<div>${x.name}: ${x.score}</div>`)
+.join("");
+}
+
+/* SAVE SCORE */
+function saveScore(){
+let data=JSON.parse(localStorage.getItem("lb")||"[]");
+data.push({name:playerName,score});
+localStorage.setItem("lb",JSON.stringify(data));
+}
+
+/* LOGIN */
+function toMenu(){
+playerName=document.getElementById("nick").value || "Player";
+document.getElementById("login").style.display="none";
+document.getElementById("menu").style.display="flex";
+document.getElementById("hello").innerText="Hello "+playerName;
+loadBoard();
+}
+
+/* START GAME */
+function startGame(m){
+mode=m;
+document.getElementById("menu").style.display="none";
+document.getElementById("game").style.display="flex";
+init();
+}
+
+/* GRID */
+for(let i=0;i<size;i++){
+let d=document.createElement("div");
+d.className="cell";
+d.onclick=()=>tap(i);
+grid.appendChild(d);
+cells.push(d);
+}
+
+/* DIFFICULTY */
+function getLen(){
+if(mode=="easy") return level+1;
+if(mode=="normal") return level+2;
+return level+3;
+}
+
+/* PATTERN */
+function make(){
+pattern=[];
+for(let i=0;i<getLen();i++){
+pattern.push(Math.floor(Math.random()*size));
+}
+}
+
+/* SHOW */
+function show(){
+canClick=false;
+let i=0;
+
+let t=setInterval(()=>{
+if(i>0) cells[pattern[i-1]].classList.remove("active");
+
+if(i>=pattern.length){
+clearInterval(t);
+canClick=true;
+player=[];
+return;
+}
+
+cells[pattern[i]].classList.add("active");
+
+setTimeout(()=>{
+cells[pattern[i]].classList.remove("active");
+},400);
+
+i++;
+},600);
+}
+
+/* CLICK */
+function tap(i){
+if(!canClick) return;
+
+player.push(i);
+cells[i].classList.add("active");
+
+setTimeout(()=>cells[i].classList.remove("active"),150);
+
+let idx=player.length-1;
+
+/* ❌ wrong */
+if(player[idx]!==pattern[idx]){
+cells[i].classList.add("wrong");
+
+/* только ОДНА красная */
+setTimeout(()=>{
+cells[i].classList.remove("wrong");
+},600);
+
+fail();
+return;
+}
+
+/* ✔ success */
+if(player.length===pattern.length){
+win();
+}
+}
+
+/* FAIL */
+function fail(){
+canClick=false;
+level=1;
+score=0;
+setTimeout(start,800);
+}
+
+/* WIN */
+function win(){
+score+=level*10;
+level++;
+
+hud.innerText=`Level ${level} | Score ${score}`;
+
+if(level>5){
+saveScore();
+loadBoard();
+}
+
+setTimeout(start,700);
+}
+
+/* START ROUND */
+function start(){
+cells.forEach(c=>c.className="cell");
+make();
+show();
+}
+
+/* INIT */
+function init(){
+level=1;
+score=0;
+hud.innerText="Level 1 | Score 0";
+start();
+}
+</script>
+
+</body>
+</html>
