@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Neon Memory ONLINE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Memory Grid FIXED</title>
 
 <style>
 body{
@@ -15,29 +16,51 @@ align-items:center;
 justify-content:center;
 height:100vh;
 flex-direction:column;
+overflow:hidden;
 }
 
-#menu, #game{
-display:none;
-flex-direction:column;
-align-items:center;
+#menu{
+text-align:center;
 }
 
-button{
-padding:10px 20px;
-margin:5px;
-background:#111;
-color:#0ff;
+input{
+background:#000;
 border:1px solid #0ff;
+color:#0ff;
+padding:10px;
+text-align:center;
+width:200px;
+margin-bottom:10px;
+}
+
+.mode{
+border:1px solid #0ff;
+padding:10px;
+margin:5px;
+cursor:pointer;
+opacity:.6;
+}
+
+.mode.active{
+background:#0ff;
+color:#000;
+opacity:1;
+}
+
+#startBtn{
+margin-top:10px;
+padding:10px;
+border:1px solid #0ff;
+background:#000;
+color:#0ff;
 cursor:pointer;
 }
-
-button:hover{background:#0ff;color:#000;}
 
 #grid{
 display:grid;
 grid-template-columns:repeat(3,80px);
 gap:10px;
+display:none;
 margin-top:20px;
 }
 
@@ -46,106 +69,115 @@ width:80px;
 height:80px;
 background:#111;
 border:1px solid #0ff;
+transition:.15s;
 }
 
-.cell.active{background:#0ff;}
-.cell.wrong{background:red;}
-.cell.correct{background:lime;}
+.cell.active{
+background:#0ff;
+box-shadow:0 0 18px #0ff;
+transform:scale(1.05);
+}
+
+.cell.clicked{
+background:#00ffaa;
+}
+
+.cell.wrong{
+background:#ff0033;
+}
 
 #hud{
-margin-top:10px;
+position:fixed;
+bottom:10px;
+left:10px;
 }
 
-input{
-padding:10px;
+#msg{
+margin-top:15px;
+}
+
+/* MUSIC */
+#musicPanel{
+position:fixed;
+bottom:10px;
+right:10px;
+display:none;
+gap:8px;
+}
+
+#musicPanel button{
 background:#000;
 border:1px solid #0ff;
 color:#0ff;
-text-align:center;
+padding:8px;
+cursor:pointer;
 }
 </style>
 </head>
 
 <body>
 
-<!-- LOGIN -->
-<div id="login">
-<h2>Enter Nickname</h2>
-<input id="nick" placeholder="Your name">
-<button onclick="toMenu()">Continue</button>
-</div>
-
 <!-- MENU -->
 <div id="menu">
-<h2 id="hello"></h2>
+<h2>NEON MEMORY FIXED</h2>
 
-<p>Choose mode:</p>
-<button onclick="startGame('easy')">Easy</button>
-<button onclick="startGame('normal')">Normal</button>
-<button onclick="startGame('hard')">Hard</button>
+<input id="name" placeholder="nickname">
 
-<h3>🏆 Leaderboard</h3>
-<div id="board"></div>
+<div class="mode" onclick="setMode('easy')">EASY</div>
+<div class="mode" onclick="setMode('normal')">NORMAL</div>
+<div class="mode" onclick="setMode('hard')">HARD</div>
+
+<button id="startBtn">START</button>
 </div>
 
-<!-- GAME -->
-<div id="game">
 <div id="hud"></div>
 <div id="grid"></div>
+<div id="msg"></div>
+
+<!-- MUSIC -->
+<div id="musicPanel">
+<button id="musicBtn">🎵 OFF</button>
+<button id="nextBtn">⏭</button>
+<audio id="music" loop></audio>
 </div>
 
 <script>
-let playerName="";
-let mode="normal";
+const grid=document.getElementById("grid");
+const msg=document.getElementById("msg");
+const hud=document.getElementById("hud");
 
-let grid=document.getElementById("grid");
-let hud=document.getElementById("hud");
-let board=document.getElementById("board");
-
-let size=9;
 let cells=[];
 let pattern=[];
 let player=[];
+
 let level=1;
 let score=0;
 let canClick=false;
 
-/* LOAD LEADERBOARD */
-function loadBoard(){
-let data=JSON.parse(localStorage.getItem("lb")||"[]");
-board.innerHTML=data
-.sort((a,b)=>b.score-a.score)
-.slice(0,5)
-.map(x=>`<div>${x.name}: ${x.score}</div>`)
-.join("");
-}
+let mode="";
+let playerName="";
 
-/* SAVE SCORE */
-function saveScore(){
-let data=JSON.parse(localStorage.getItem("lb")||"[]");
-data.push({name:playerName,score});
-localStorage.setItem("lb",JSON.stringify(data));
-}
-
-/* LOGIN */
-function toMenu(){
-playerName=document.getElementById("nick").value || "Player";
-document.getElementById("login").style.display="none";
-document.getElementById("menu").style.display="flex";
-document.getElementById("hello").innerText="Hello "+playerName;
-loadBoard();
-}
-
-/* START GAME */
-function startGame(m){
+/* ─── MODE ─── */
+function setMode(m){
 mode=m;
-document.getElementById("menu").style.display="none";
-document.getElementById("game").style.display="flex";
-init();
+
+document.querySelectorAll(".mode").forEach(x=>x.classList.remove("active"));
+event.target.classList.add("active");
 }
 
-/* GRID */
-for(let i=0;i<size;i++){
+/* ─── START ─── */
+document.getElementById("startBtn").onclick=()=>{
+playerName=document.getElementById("name").value || "PLAYER";
+
+document.getElementById("menu").style.display="none";
+grid.style.display="grid";
+document.getElementById("musicPanel").style.display="flex";
+
+start();
+};
+
+/* ─── GRID ─── */
+for(let i=0;i<9;i++){
 let d=document.createElement("div");
 d.className="cell";
 d.onclick=()=>tap(i);
@@ -153,33 +185,38 @@ grid.appendChild(d);
 cells.push(d);
 }
 
-/* DIFFICULTY */
-function getLen(){
-if(mode=="easy") return level+1;
-if(mode=="normal") return level+2;
-return level+3;
+/* ─── PATTERN ─── */
+function len(){
+if(mode==="easy") return level+1;
+if(mode==="hard") return level+4;
+return level+2;
 }
 
-/* PATTERN */
-function make(){
+function makePattern(){
 pattern=[];
-for(let i=0;i<getLen();i++){
-pattern.push(Math.floor(Math.random()*size));
+for(let i=0;i<len();i++){
+pattern.push(Math.floor(Math.random()*9));
 }
 }
 
-/* SHOW */
+/* ─── SHOW ─── */
 function show(){
 canClick=false;
+msg.textContent="Watch...";
+
 let i=0;
 
 let t=setInterval(()=>{
+
 if(i>0) cells[pattern[i-1]].classList.remove("active");
 
 if(i>=pattern.length){
 clearInterval(t);
+setTimeout(()=>{
+msg.textContent="Your turn";
 canClick=true;
 player=[];
+},500);
 return;
 }
 
@@ -187,79 +224,136 @@ cells[pattern[i]].classList.add("active");
 
 setTimeout(()=>{
 cells[pattern[i]].classList.remove("active");
-},400);
+},350);
 
 i++;
-},600);
+
+},500);
 }
 
-/* CLICK */
+/* ─── TAP (FIXED VISUAL FEEDBACK) ─── */
 function tap(i){
-if(!canClick) return;
+if(!canClick)return;
+
+/* визуальный отклик */
+cells[i].classList.add("clicked");
+setTimeout(()=>cells[i].classList.remove("clicked"),150);
 
 player.push(i);
-cells[i].classList.add("active");
-
-setTimeout(()=>cells[i].classList.remove("active"),150);
 
 let idx=player.length-1;
 
-/* ❌ wrong */
+/* ошибка */
 if(player[idx]!==pattern[idx]){
 cells[i].classList.add("wrong");
-
-/* только ОДНА красная */
-setTimeout(()=>{
-cells[i].classList.remove("wrong");
-},600);
-
 fail();
 return;
 }
 
-/* ✔ success */
+/* успех */
 if(player.length===pattern.length){
-win();
+success();
 }
 }
 
-/* FAIL */
+/* ─── FAIL ─── */
 function fail(){
 canClick=false;
-level=1;
-score=0;
-setTimeout(start,800);
+msg.textContent="Wrong!";
+
+setTimeout(()=>{
+cells.forEach(c=>c.classList.remove("wrong","active"));
+reset();
+},900);
 }
 
-/* WIN */
-function win(){
+/* ─── SUCCESS ─── */
+function success(){
+canClick=false;
+
 score+=level*10;
 level++;
 
-hud.innerText=`Level ${level} | Score ${score}`;
+hud.textContent=`${playerName} | ${mode} | Lv ${level} | Score ${score}`;
 
-if(level>5){
-saveScore();
-loadBoard();
-}
-
+msg.textContent="Good!";
 setTimeout(start,700);
 }
 
-/* START ROUND */
-function start(){
-cells.forEach(c=>c.className="cell");
-make();
-show();
-}
-
-/* INIT */
-function init(){
+/* ─── RESET ─── */
+function reset(){
 level=1;
 score=0;
-hud.innerText="Level 1 | Score 0";
 start();
 }
+
+/* ─── START ─── */
+function start(){
+cells.forEach(c=>{
+c.className="cell";
+});
+
+makePattern();
+show();
+
+hud.textContent=`${playerName} | ${mode} | Lv ${level} | Score ${score}`;
+}
+
+/* ─── AUDIO FIX ─── */
+const music=document.getElementById("music");
+const musicBtn=document.getElementById("musicBtn");
+const nextBtn=document.getElementById("nextBtn");
+
+const tracks=[
+"https://cdn.pixabay.com/audio/2022/10/16/audio_12b5fae6c7.mp3",
+"https://cdn.pixabay.com/audio/2023/03/15/audio_7d6b6c8f2c.mp3"
+];
+
+let t=0;
+let unlocked=false;
+
+music.src=tracks[0];
+
+/* unlock audio */
+function unlock(){
+if(unlocked)return;
+
+music.play().then(()=>{
+music.pause();
+music.currentTime=0;
+unlocked=true;
+});
+
+document.removeEventListener("click",unlock);
+document.removeEventListener("touchstart",unlock);
+}
+
+document.addEventListener("click",unlock);
+document.addEventListener("touchstart",unlock);
+
+/* play/pause */
+musicBtn.onclick=async()=>{
+try{
+if(music.paused){
+await music.play();
+musicBtn.textContent="🎵 ON";
+}else{
+music.pause();
+musicBtn.textContent="🎵 OFF";
+}
+}catch(e){}
+};
+
+/* next */
+nextBtn.onclick=async()=>{
+t=(t+1)%tracks.length;
+music.src=tracks[t];
+
+if(!music.paused){
+await music.play();
+musicBtn.textContent="🎵 ON";
+}
+};
 </script>
 
 </body>
